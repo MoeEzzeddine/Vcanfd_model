@@ -1,0 +1,29 @@
+peripheral:
+  name: CanFdController
+  base_address: 0x4000
+  size: 0x100
+  description: "SCAN-FD Transceiver peripheral model"
+
+registers:
+  - name: CAN_CTRL
+    offset: 0x00
+    size: 32
+    reset: 0x00000000
+    fields:
+      - { name: ENABLE, bit_offset: 0, bit_width: 1, access: RW }
+      - { name: FD_MODE, bit_offset: 1, bit_width: 1, access: RW }
+
+  - name: CAN_STATUS
+    offset: 0x04
+    size: 32
+    reset: 0x00000001
+    fields:
+      - { name: TX_READY, bit_offset: 0, bit_width: 1, access: RO }
+      - { name: RX_READY, bit_offset: 1, bit_width: 1, access: RO }
+
+  - name: LED_CTRL
+    offset: 0x08
+    size: 32
+    reset: 0x00000000
+    fields:
+      - { name: LED_ON, bit_offset: 0, bit_width: 1, access: RW }

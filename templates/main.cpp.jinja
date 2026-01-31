@@ -1,0 +1,29 @@
+#include "{{ module_name.lower() }}.h"
+#include "testbench.h" // <-- NEW INCLUDE
+#include <systemc>
+#include <iostream>
+
+int sc_main(int argc, char* argv[]) {
+    // --- CRITICAL FIX: Set global time resolution to Nanoseconds (NS) ---
+    sc_core::sc_set_time_resolution(1.0, sc_core::SC_NS); 
+
+    // CRITICAL FIX 2: Set the default time unit for display output
+    //sc_core::sc_set_default_time_unit(sc_core::SC_NS);
+    sc_core::sc_set_default_time_unit(1.0, sc_core::SC_NS); // <--- ADDED 1.0 HERE
+
+    
+    // Instantiate the peripheral (target)
+    {{ module_name }} peripheral("{{ module_name }}");
+    
+    // Instantiate the testbench (initiator)
+    Testbench tb("testbench");
+
+    // BIND THE SOCKETS
+    tb.initiator_socket.bind(peripheral.socket);
+
+    // Start the simulation
+    sc_start(); // Run until all threads finish
+
+    return 0;
+}
+

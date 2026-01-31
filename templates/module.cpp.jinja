@@ -1,0 +1,146 @@
+#include "{{ module_name.lower() }}.h"
+#include <iostream>
+#include <systemc>
+
+// Static constant definitions (Fixes the linker error)
+{% for reg in registers %}
+const uint32_t {{ module_name }}::{{ reg.name }}_ADDR;
+{% endfor %}
+
+// Constructor
+{{ module_name }}::{{ module_name }}(sc_core::sc_module_name name)
+    : sc_core::sc_module(name), 
+      socket("socket"),
+      tx_buffer(16, 0), // Initialize 16-byte TX buffer for a CAN-FD message
+      rx_buffer(16, 0), // Initialize 16-byte RX buffer
+      current_state(IDLE)
+{
+    // 1. TLM Socket Registration (The Fix for 'complete binding failed')
+    socket.register_b_transport(this, &{{ module_name }}::b_transport);
+    
+    // 2. Process Registration (The Core of the Level 4 Model)
+    SC_THREAD(process_controller);
+
+    // 3. Initialize register map with reset values
+{% for reg in registers %}
+    register_map[{{ reg.name }}_ADDR] = {{ reg.reset }};
+{% endfor %}
+
+    //std::cout << sc_time_stamp() << " [" << name() << "]: Initialized. State: IDLE." << std::endl;
+    std::cout << sc_time_stamp() << " [" << name << "]: Initialized. State: IDLE." << std::endl;
+}
+
+// --- TLM BINDING METHOD (Level 4 Abstraction) ---
+void {{ module_name }}::b_transport(tlm::tlm_generic_payload& trans, sc_core::sc_time& delay) {
+    // 1. Get Address and Data
+    sc_dt::uint64 addr_64 = trans.get_address();
+    uint32_t addr = (uint32_t)addr_64;
+    uint32_t* data_ptr = (uint32_t*)trans.get_data_ptr();
+    
+    // 2. Add minimal access delay for the register transaction itself.
+    // This is the "cycle-accurate" part of the transaction, typically a few nanoseconds.
+    delay += sc_core::sc_time(10, sc_core::SC_NS); 
+    
+    // 3. Process Transaction
+    if (trans.is_write()) {
+        handle_write(addr, *data_ptr);
+    } else if (trans.is_read()) {
+        *data_ptr = handle_read(addr);
+    } else {
+        trans.set_response_status(tlm::TLM_COMMAND_ERROR_RESPONSE);
+        return;
+    }
+    
+    // 4. Set final status
+    trans.set_response_status(tlm::TLM_OK_RESPONSE);
+}
+
+// --- HELPER FUNCTIONS FOR REGISTER ACCESS ---
+
+void {{ module_name }}::handle_write(uint32_t addr, uint32_t data) {
+    register_map[addr] = data;
+    std::cout << sc_time_stamp() << " [" << name() << "]: Register WRITE to 0x" << std::hex << addr << ": 0x" << data << std::endl;
+
+    // --- NEW LEVEL 4 LOGIC: Handle TX Buffer Write ---
+    if (addr == 0x10) { // Assuming 0x10 is the start of the TX Buffer
+        // Write the 4-byte data into the first four bytes of the tx_buffer
+        // Note: This is a simplified byte-by-byte write for demonstration
+        tx_buffer[0] = (data >> 0) & 0xFF;
+        tx_buffer[1] = (data >> 8) & 0xFF;
+        tx_buffer[2] = (data >> 16) & 0xFF;
+        tx_buffer[3] = (data >> 24) & 0xFF;
+        std::cout << sc_time_stamp() << " [" << name() << "]: Wrote 4 bytes to TX Buffer." << std::endl;
+    }
+
+    // Level 4 Logic: A write to CAN_CTRL (0x00) can trigger a state change
+    if (addr == CAN_CTRL_ADDR) {
+        // Assume a TX_REQ is bit 2 (0x4). If set AND we are IDLE, start transmission.
+        if (current_state == IDLE && (data & 0x4)) { 
+            std::cout << sc_time_stamp() << " [" << name() << "]: TX Request detected. Moving to WAITING_FOR_TX." << std::endl;
+            current_state = WAITING_FOR_TX;
+        }
+    }
+}
+
+
+uint32_t {{ module_name }}::handle_read(uint32_t addr) {
+    uint32_t value = 0;
+    
+    // Level 4 Logic: Status registers must dynamically reflect the current state
+    if (addr == CAN_STATUS_ADDR) {
+        value = 0;
+        // Set TX_READY bit (bit 0) if we are not actively transmitting
+        if (current_state == IDLE) { 
+             value |= 0x1;
+        }
+        register_map[addr] = value; // Update internal register copy
+    }
+    
+    // Read the value (either dynamic or static)
+    value = register_map[addr];
+    std::cout << sc_time_stamp() << " [" << name() << "]: Register READ from 0x" << std::hex << addr << ": 0x" << value << std::endl;
+    return value;
+}
+
+
+// --- LEVEL 4 OPERATIONAL THREAD (The State Machine) ---
+
+void {{ module_name }}::process_controller() {
+    // The main loop for the controller
+    while (true) {
+        switch (current_state) {
+            case IDLE:
+                // When idle, wait for an event or periodically check if a transaction occurred
+                wait(sc_core::sc_time(100, sc_core::SC_US)); // Wait 100 microseconds (checking for next action)
+                break;
+                
+            case WAITING_FOR_TX:
+                std::cout << sc_time_stamp() << " [" << name() << "]: Starting transmission process (simulating bus time)." << std::endl;
+                
+                // --- Cycle-Accurate Timing Simulation ---
+                // Simulate CAN-FD frame duration. A typical CAN-FD frame might take ~5-10us.
+                wait(sc_core::sc_time(8, sc_core::SC_US)); // Transmission takes 8 microseconds
+                
+                // Transmission complete
+                std::cout << sc_time_stamp() << " [" << name() << "]: Transmission complete. Returning to IDLE." << std::endl;
+                
+                // Update internal state
+                current_state = IDLE;
+                break;
+                
+            case RECEIVING:
+                // ... logic for simulating message reception ...
+                wait(sc_core::sc_time(10, sc_core::SC_US));
+                current_state = IDLE;
+                break;
+                
+            case TRANSMITTING:
+                // This state can be used for more detailed timing of arbitration vs data phase
+                break;
+
+            default:
+                wait(sc_core::sc_time(1, sc_core::SC_MS));
+                break;
+        }
+    }
+}

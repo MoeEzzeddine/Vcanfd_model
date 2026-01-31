@@ -1,0 +1,24 @@
+#ifndef TESTBENCH_H
+#define TESTBENCH_H
+
+#include <systemc>
+#include <tlm.h>
+#include <tlm_utils/simple_initiator_socket.h>
+
+using namespace sc_core;
+
+SC_MODULE(Testbench) {
+public:
+    // This socket will be bound to the peripheral's socket in sc_main
+    tlm_utils::simple_initiator_socket<Testbench> initiator_socket;
+
+    SC_CTOR(Testbench) {
+        // Register the thread that will perform the transactions
+        SC_THREAD(run_test);
+    }
+
+private:
+    void run_test();
+};
+
+#endif // TESTBENCH_H

@@ -1,0 +1,53 @@
+#ifndef {{ module_name.upper() }}_H
+#define {{ module_name.upper() }}_H
+
+#include <systemc>
+#include <tlm.h>
+#include <cstdint>
+#include <tlm_utils/simple_target_socket.h> 
+#include <map>
+
+using namespace sc_core;
+using namespace sc_dt;
+using namespace std;
+
+class {{ module_name }} : public sc_module {
+public:
+    // TLM socket
+    tlm_utils::simple_target_socket<{{ module_name }}> socket;
+
+    // Constructor Declaration (Use SC_HAS_PROCESS and the signature)
+    SC_HAS_PROCESS({{ module_name }});
+    {{ module_name }}(sc_module_name name);
+    
+    // TLM b_transport method
+    void b_transport(tlm::tlm_generic_payload& trans, sc_time& delay);
+
+private:
+    // 1. Register storage
+    std::map<uint32_t, uint32_t> register_map;
+
+    // 2. Register address constants (kept the same)
+{% for reg in registers %}
+    static const uint32_t {{ reg.name }}_ADDR = {{ reg.offset }};
+{% endfor %}
+
+    // --- LEVEL 4 ABSTRACTION ADDITIONS ---
+
+    // 3. INTERNAL STORAGE: CAN Message Buffers (16-byte buffer for a CAN-FD message)
+    std::vector<uint8_t> tx_buffer;
+    std::vector<uint8_t> rx_buffer;
+    
+    // 4. BEHAVIORAL PROCESS: The main controller thread
+    void process_controller();
+
+    // 5. INTERNAL STATE VARIABLES (for the state machine)
+    enum ControllerState { IDLE, WAITING_FOR_TX, TRANSMITTING, RECEIVING };
+    ControllerState current_state;
+    
+    // 6. HELPER FUNCTIONS
+    void handle_write(uint32_t addr, uint32_t data);
+    uint32_t handle_read(uint32_t addr);
+};
+
+#endif // {{ module_name.upper() }}_H

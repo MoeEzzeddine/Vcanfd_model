@@ -1,0 +1,16 @@
+# Generated SystemC code
+output/
+
+# Local SystemC installation
+systemc-3.0.1/
+
+# Python artifacts
+__pycache__/
+*.pyc
+
+# Build artifacts
+build/
+bin/
+
+# OS specific files
+.DS_Store

@@ -1,0 +1,71 @@
+#include "testbench.h"
+#include <iostream>
+//#include <tlm_core/tlm_generic_payload/tlm_generic_payload.h>
+#include <tlm.h>
+#include <tlm_utils/simple_initiator_socket.h>
+
+void Testbench::run_test() {
+    std::cout << "\n--- Testbench: Starting Transaction Sequence ---" << std::endl;
+
+    // TLM objects are typically reset/reused for each transaction
+    tlm::tlm_generic_payload trans;
+    sc_core::sc_time delay = sc_core::SC_ZERO_TIME;
+    uint32_t data;
+    
+    // NOTE: Peripheral address constants are NOT visible here.
+    // We hardcode offsets (0x10 for TX Buffer, 0x00 for CAN_CTRL, 0x04 for CAN_STATUS)
+
+    // --- STEP 1: Write Payload Data (Address 0x10) ---
+    // This simulates the CPU writing the message content to the peripheral's TX Buffer.
+    uint32_t addr_payload = 0x10;
+    uint32_t payload_data = 0xDEADBEEF; // Example 4-byte payload
+    data = payload_data;
+    
+    // Setup payload for write
+    trans.set_command(tlm::TLM_WRITE_COMMAND);
+    trans.set_address(addr_payload);
+    trans.set_data_ptr((unsigned char*)&data);
+    trans.set_data_length(4);
+    trans.set_response_status(tlm::TLM_INCOMPLETE_RESPONSE);
+
+    // Call the blocking transport method (TRANSACTION GOES THROUGH THE SOCKET)
+    initiator_socket->b_transport(trans, delay);
+    std::cout << name() << ": (payload) Sent WRITE to 0x" << std::hex << addr_payload << " (data: 0x" << payload_data << ")" << std::dec << std::endl;
+
+
+    // --- STEP 2: Write Control Register (Address 0x00) ---
+    // This simulates the CPU signaling the peripheral to START transmission.
+    uint32_t addr_ctrl = 0x00;
+    data = 0x05; // ENABLE (0x1) | TX_REQ (0x4). TOTAL = 0x5
+    
+    // Setup payload for write (reusing trans)
+    trans.set_command(tlm::TLM_WRITE_COMMAND);
+    trans.set_address(addr_ctrl);
+    trans.set_data_ptr((unsigned char*)&data);
+    trans.set_data_length(4);
+    trans.set_response_status(tlm::TLM_INCOMPLETE_RESPONSE);
+
+    // Call the blocking transport method
+    initiator_socket->b_transport(trans, delay);
+    std::cout << name() << ": (control) Sent WRITE to 0x" << std::hex << addr_ctrl << " (data: 0x" << data << ")" << std::dec << std::endl;
+
+
+    // --- STEP 3: Read Status Register (Address 0x04) ---
+    // This simulates the CPU checking if the transmission is complete or ready.
+    uint32_t addr_read = 0x04;
+    data = 0x00000000; // Value to be overwritten by the read
+    
+    // Setup payload for read
+    trans.set_command(tlm::TLM_READ_COMMAND);
+    trans.set_address(addr_read);
+    trans.set_data_ptr((unsigned char*)&data);
+    trans.set_data_length(4);
+    trans.set_response_status(tlm::TLM_INCOMPLETE_RESPONSE);
+
+    // Call the blocking transport method
+    initiator_socket->b_transport(trans, delay);
+    
+    std::cout << name() << ": Sent READ from 0x" << std::hex << addr_read << std::dec << std::endl;
+    std::cout << name() << ": STATUS read value: 0x" << std::hex << data << std::endl;
+    std::cout << "--- Testbench: Sequence Finished ---" << std::endl;
+}

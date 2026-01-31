@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.10)
+project({{ module_name }})
+
+set(CMAKE_CXX_STANDARD 17)
+
+# --- CRITICAL FIXES START HERE ---
+# 1. Set the exact SystemC installation path that worked previously
+set(SYSTEMC_INSTALL_PATH "/usr/local/systemc-3.0.1")
+
+# 2. Tell the compiler where the headers are
+include_directories(
+    . 
+    ${SYSTEMC_INSTALL_PATH}
+    ${SYSTEMC_INSTALL_PATH}/include
+
+)
+
+# 3. Add the executable (target name is {{ module_name.lower() }})
+add_executable({{ module_name.lower() }}
+    {{ module_name.lower() }}.cpp
+    testbench.cpp
+    main.cpp
+)
+
+# 4. Link the executable directly to the library file (.so) that worked previously
+target_link_libraries({{ module_name.lower() }} PRIVATE ${SYSTEMC_INSTALL_PATH}/lib/libsystemc.so)
+# --- CRITICAL FIXES END HERE ---
+
